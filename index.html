@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JPEG一括リサイズツール</title>
+    <!-- Tailwind CSS (Design System) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- JSZip (For Zip creation) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <!-- Google Fonts (Roboto for Material Look) -->
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <!-- Google Material Icons -->
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Roboto', sans-serif;
+            background-color: #f0f2f5;
+        }
+        .material-shadow {
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+        .material-card {
+            background: white;
+            border-radius: 8px;
+            transition: all 0.3s ease;
+        }
+        .ripple {
+            position: relative;
+            overflow: hidden;
+            transform: translate3d(0, 0, 0);
+        }
+        .ripple:after {
+            content: "";
+            display: block;
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+            background-image: radial-gradient(circle, #fff 10%, transparent 10.01%);
+            background-repeat: no-repeat;
+            background-position: 50%;
+            transform: scale(10, 10);
+            opacity: 0;
+            transition: transform .5s, opacity 1s;
+        }
+        .ripple:active:after {
+            transform: scale(0, 0);
+            opacity: 0.2;
+            transition: 0s;
+        }
+        
+        /* Loading Spinner */
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border-left-color: #3b82f6;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .drop-active {
+            border-color: #3b82f6 !important;
+            background-color: #eff6ff !important;
+        }
+    </style>
+</head>
+<body class="text-gray-700 h-screen flex flex-col">
+
+    <!-- App Bar -->
+    <header class="bg-blue-600 text-white p-4 material-shadow sticky top-0 z-10">
+        <div class="max-w-4xl mx-auto flex items-center justify-between">
+            <h1 class="text-xl font-medium flex items-center gap-2">
+                <span class="material-icons">photo_size_select_large</span>
+                JPEG一括リサイズ
+            </h1>
+            <button onclick="window.location.reload()" class="hover:bg-blue-700 p-2 rounded-full transition" title="リセット">
+                <span class="material-icons">refresh</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow p-4 overflow-y-auto">
+        <div class="max-w-4xl mx-auto space-y-6">
+
+            <!-- Settings Card -->
+            <section class="material-card p-6 material-shadow">
+                <h2 class="text-lg font-medium mb-4 text-gray-800 border-b pb-2">サイズ設定</h2>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <!-- Option Small -->
+                    <label class="cursor-pointer relative">
+                        <input type="radio" name="resizeOption" value="small" class="peer sr-only">
+                        <div class="p-4 border-2 border-gray-200 rounded-lg hover:bg-gray-50 peer-checked:border-blue-500 peer-checked:bg-blue-50 transition">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="font-bold text-gray-700">小 (Web用)</span>
+                                <span class="material-icons text-blue-500 opacity-0 peer-checked:opacity-100">check_circle</span>
+                            </div>
+                            <p class="text-sm text-gray-500">長辺: 1280px</p>
+                            <p class="text-xs text-gray-400 mt-1">容量目安: ~500KB</p>
+                        </div>
+                    </label>
+
+                    <!-- Option Medium -->
+                    <label class="cursor-pointer relative">
+                        <input type="radio" name="resizeOption" value="medium" class="peer sr-only" checked>
+                        <div class="p-4 border-2 border-gray-200 rounded-lg hover:bg-gray-50 peer-checked:border-blue-500 peer-checked:bg-blue-50 transition">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="font-bold text-gray-700">中 (推奨)</span>
+                                <span class="material-icons text-blue-500 opacity-0 peer-checked:opacity-100">check_circle</span>
+                            </div>
+                            <p class="text-sm text-gray-500">長辺: 2560px</p>
+                            <p class="text-xs text-gray-400 mt-1">容量目安: 1MB〜3MB</p>
+                        </div>
+                    </label>
+
+                    <!-- Option Large -->
+                    <label class="cursor-pointer relative">
+                        <input type="radio" name="resizeOption" value="large" class="peer sr-only">
+                        <div class="p-4 border-2 border-gray-200 rounded-lg hover:bg-gray-50 peer-checked:border-blue-500 peer-checked:bg-blue-50 transition">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="font-bold text-gray-700">大 (元サイズ)</span>
+                                <span class="material-icons text-blue-500 opacity-0 peer-checked:opacity-100">check_circle</span>
+                            </div>
+                            <p class="text-sm text-gray-500">解像度維持</p>
+                            <p class="text-xs text-gray-400 mt-1">圧縮のみ実行</p>
+                        </div>
+                    </label>
+                </div>
+            </section>
+
+            <!-- Upload Area -->
+            <section id="dropZone" class="material-card p-8 material-shadow border-2 border-dashed border-gray-300 flex flex-col items-center justify-center text-center cursor-pointer hover:bg-gray-50 transition h-48">
+                <input type="file" id="fileInput" class="hidden" multiple accept="image/jpeg, image/jpg">
+                <span class="material-icons text-4xl text-gray-400 mb-2">cloud_upload</span>
+                <p class="text-lg font-medium text-gray-600">画像をここにドラッグ＆ドロップ</p>
+                <p class="text-sm text-gray-400 mt-1">またはクリックしてファイルを選択 (JPEGのみ)</p>
+            </section>
+
+            <!-- Progress & Results Area -->
+            <div id="resultsArea" class="hidden space-y-4">
+                <div class="flex justify-between items-center">
+                    <h3 class="text-lg font-medium text-gray-800">処理結果</h3>
+                    <span id="statusText" class="text-sm text-gray-500">待機中...</span>
+                </div>
+
+                <!-- Progress Bar -->
+                <div class="w-full bg-gray-200 rounded-full h-2.5 overflow-hidden">
+                    <div id="progressBar" class="bg-blue-600 h-2.5 rounded-full" style="width: 0%"></div>
+                </div>
+
+                <!-- File List -->
+                <div id="fileList" class="grid grid-cols-1 gap-3 max-h-64 overflow-y-auto pr-2">
+                    <!-- Items will be injected here via JS -->
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Floating Action Bar for Download -->
+    <div id="downloadBar" class="fixed bottom-0 left-0 w-full bg-white border-t p-4 material-shadow transform translate-y-full transition-transform duration-300 flex justify-center items-center gap-4 z-20">
+        <div class="text-gray-600 hidden sm:block">
+            <span id="processedCount">0</span>枚のリサイズ完了
+        </div>
+        <button id="downloadBtn" class="ripple bg-blue-600 hover:bg-blue-700 text-white font-medium py-3 px-8 rounded-full shadow-lg flex items-center gap-2 transition">
+            <span class="material-icons">folder_zip</span>
+            すべてダウンロード (ZIP)
+        </button>
+    </div>
+
+    <!-- Hidden Canvas for Processing -->
+    <canvas id="canvas" class="hidden"></canvas>
+
+    <script>
+        // DOM Elements
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const resultsArea = document.getElementById('resultsArea');
+        const fileList = document.getElementById('fileList');
+        const progressBar = document.getElementById('progressBar');
+        const statusText = document.getElementById('statusText');
+        const downloadBar = document.getElementById('downloadBar');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const processedCountLabel = document.getElementById('processedCount');
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        // State
+        let processedFiles = []; // { name: string, blob: Blob }
+        let totalFiles = 0;
+        let completedFiles = 0;
+
+        // Configuration
+        const CONFIG = {
+            small: { maxDimension: 1280, quality: 0.8 },
+            medium: { maxDimension: 2560, quality: 0.85 }, // Target around 1-3MB for typical photos
+            large: { maxDimension: 8000, quality: 0.92 }  // Essentially original size, just compression
+        };
+
+        // Event Listeners
+        dropZone.addEventListener('click', () => fileInput.click());
+        
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('drop-active');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('drop-active');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('drop-active');
+            if (e.dataTransfer.files.length > 0) {
+                handleFiles(e.dataTransfer.files);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFiles(e.target.files);
+            }
+        });
+
+        downloadBtn.addEventListener('click', generateAndDownloadZip);
+
+        // Main Processing Logic
+        async function handleFiles(files) {
+            // Reset State
+            processedFiles = [];
+            completedFiles = 0;
+            fileList.innerHTML = '';
+            resultsArea.classList.remove('hidden');
+            downloadBar.classList.add('translate-y-full'); // Hide download bar initially
+            progressBar.style.width = '0%';
+            
+            // Filter JPEGs
+            const jpegFiles = Array.from(files).filter(f => f.type === 'image/jpeg' || f.type === 'image/jpg');
+            totalFiles = jpegFiles.length;
+
+            if (totalFiles === 0) {
+                alert('JPEGファイルのみ選択してください。');
+                return;
+            }
+
+            // Get selected size option
+            const selectedOption = document.querySelector('input[name="resizeOption"]:checked').value;
+            const config = CONFIG[selectedOption];
+
+            statusText.textContent = `処理中: 0 / ${totalFiles}`;
+
+            // Process files sequentially (to prevent freezing browser)
+            for (const file of jpegFiles) {
+                try {
+                    const result = await resizeImage(file, config);
+                    addResultToList(file, result);
+                    processedFiles.push({ name: file.name, blob: result.blob });
+                } catch (err) {
+                    console.error('Error processing file:', file.name, err);
+                    addErrorToList(file.name);
+                }
+                
+                completedFiles++;
+                const percentage = (completedFiles / totalFiles) * 100;
+                progressBar.style.width = `${percentage}%`;
+                statusText.textContent = `処理中: ${completedFiles} / ${totalFiles}`;
+                
+                // Small delay to allow UI update
+                await new Promise(r => setTimeout(r, 10));
+            }
+
+            statusText.textContent = '完了';
+            processedCountLabel.textContent = processedFiles.length;
+            if (processedFiles.length > 0) {
+                downloadBar.classList.remove('translate-y-full');
+            }
+        }
+
+        function resizeImage(file, config) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        let width = img.width;
+                        let height = img.height;
+                        const max = config.maxDimension;
+
+                        // Calculate aspect ratio
+                        if (width > height) {
+                            if (width > max) {
+                                height *= max / width;
+                                width = max;
+                            }
+                        } else {
+                            if (height > max) {
+                                width *= max / height;
+                                height = max;
+                            }
+                        }
+
+                        // Resize canvas
+                        canvas.width = width;
+                        canvas.height = height;
+
+                        // Draw image
+                        // Better resizing quality (step-down could be used for very large reductions, but simple draw is usually fine for this use case)
+                        ctx.drawImage(img, 0, 0, width, height);
+
+                        // Export to blob
+                        canvas.toBlob((blob) => {
+                            if (blob) {
+                                resolve({
+                                    blob: blob,
+                                    width: Math.round(width),
+                                    height: Math.round(height),
+                                    originalSize: file.size,
+                                    newSize: blob.size
+                                });
+                            } else {
+                                reject(new Error('Canvas to Blob failed'));
+                            }
+                        }, 'image/jpeg', config.quality);
+                    };
+                    img.onerror = reject;
+                    img.src = e.target.result;
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        // UI Helper Functions
+        function formatBytes(bytes, decimals = 1) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const dm = decimals < 0 ? 0 : decimals;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
+        }
+
+        function addResultToList(originalFile, result) {
+            const div = document.createElement('div');
+            div.className = 'flex items-center justify-between p-3 bg-white border border-gray-100 rounded-lg shadow-sm animate-fade-in';
+            
+            // Size reduction calculation
+            const saved = ((1 - (result.newSize / result.originalSize)) * 100).toFixed(0);
+            const sizeClass = result.newSize > result.originalSize ? 'text-red-500' : 'text-green-600';
+            
+            div.innerHTML = `
+                <div class="flex items-center gap-3 overflow-hidden">
+                    <span class="material-icons text-green-500">check_circle</span>
+                    <div class="min-w-0">
+                        <p class="text-sm font-medium text-gray-800 truncate">${originalFile.name}</p>
+                        <p class="text-xs text-gray-500">${result.width}x${result.height}px</p>
+                    </div>
+                </div>
+                <div class="text-right flex-shrink-0">
+                    <div class="text-xs text-gray-400 line-through">${formatBytes(result.originalSize)}</div>
+                    <div class="text-sm font-bold ${sizeClass}">${formatBytes(result.newSize)}</div>
+                </div>
+            `;
+            fileList.appendChild(div);
+        }
+
+        function addErrorToList(fileName) {
+            const div = document.createElement('div');
+            div.className = 'flex items-center justify-between p-3 bg-red-50 border border-red-100 rounded-lg';
+            div.innerHTML = `
+                <div class="flex items-center gap-3">
+                    <span class="material-icons text-red-500">error</span>
+                    <span class="text-sm text-red-700 truncate">${fileName}</span>
+                </div>
+                <span class="text-xs text-red-500">エラー</span>
+            `;
+            fileList.appendChild(div);
+        }
+
+        // Zip Generation
+        function generateAndDownloadZip() {
+            if (processedFiles.length === 0) return;
+
+            const zip = new JSZip();
+            const folder = zip.folder("resized_images");
+
+            // Change button state
+            const originalBtnContent = downloadBtn.innerHTML;
+            downloadBtn.innerHTML = `<div class="spinner border-white border-2 w-5 h-5 mr-2"></div> 圧縮中...`;
+            downloadBtn.disabled = true;
+
+            processedFiles.forEach(file => {
+                folder.file(file.name, file.blob);
+            });
+
+            zip.generateAsync({type:"blob"})
+            .then(function(content) {
+                // Trigger download
+                const link = document.createElement("a");
+                link.href = URL.createObjectURL(content);
+                link.download = "resized_images.zip";
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+
+                // Reset button
+                downloadBtn.innerHTML = originalBtnContent;
+                downloadBtn.disabled = false;
+            });
+        }
+    </script>
+</body>
+</html>
